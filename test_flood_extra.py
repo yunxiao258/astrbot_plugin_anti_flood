@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """anti_flood 新功能测试（v1.2.0）：静默时段、拦截排行报表、每日趋势统计。"""
 
 import asyncio
@@ -40,8 +39,14 @@ def make_plugin(**overrides):
 
 
 class FakeEvent:
-    def __init__(self, group_id="123", sender_id="u1", sender_name="小明",
-                 message_str="", at_or_wake=False):
+    def __init__(
+        self,
+        group_id="123",
+        sender_id="u1",
+        sender_name="小明",
+        message_str="",
+        at_or_wake=False,
+    ):
         self._group_id = group_id
         self._sender_id = sender_id
         self._sender_name = sender_name
@@ -176,8 +181,7 @@ class TestQuietInHandler(unittest.TestCase):
         p = make_plugin(flood_quiet_hours="00:00-23:59")
         with mock.patch.object(AntiFloodPlugin, "_in_quiet_hours", return_value=True):
             ev = self._run_intercept(
-                p, group_id="123", sender_id="spam",
-                message_str=f"msg{time.time()}"
+                p, group_id="123", sender_id="spam", message_str=f"msg{time.time()}"
             )
         self.assertFalse(ev.stopped)
         self.assertEqual(p.stats["users"], {})
@@ -189,8 +193,10 @@ class TestQuietInHandler(unittest.TestCase):
             # 快速灌满窗口触发条数限制（limit=5，第 6 条拦截）
             for i in range(6):
                 ev = self._run_intercept(
-                    p, group_id="123", sender_id="spammer",
-                    message_str=f"unique-{now}-{i}"
+                    p,
+                    group_id="123",
+                    sender_id="spammer",
+                    message_str=f"unique-{now}-{i}",
                 )
         self.assertTrue(ev.stopped)
         self.assertGreaterEqual(p.stats["flood_blocked"], 1)
@@ -204,6 +210,7 @@ class TestV121Commands(unittest.TestCase):
     def _collect(async_gen):
         async def gather():
             return [x async for x in async_gen]
+
         return asyncio.run(gather())
 
     def test_help_reset_and_mark_bot_usage(self):

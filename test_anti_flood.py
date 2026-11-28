@@ -1,5 +1,5 @@
-# -*- coding: utf-8 -*-
 """anti_flood 插件单元测试：配置解析、bot 识别、刷屏检测、过期清理"""
+
 import asyncio
 import os
 import sys
@@ -98,7 +98,9 @@ class TestConfigParsing(unittest.TestCase):
     def test_group_overrides(self):
         p = make_plugin(group_overrides="10001:ask_llm:all\n# 注释\n10002:silence")
         ov = p._parse_group_overrides()
-        self.assertEqual(ov["10001"], {"flood_action": "ask_llm", "bot_filter_mode": "all"})
+        self.assertEqual(
+            ov["10001"], {"flood_action": "ask_llm", "bot_filter_mode": "all"}
+        )
         self.assertEqual(ov["10002"]["flood_action"], "silence")
         self.assertIsNone(ov["10002"]["bot_filter_mode"])
 
@@ -153,6 +155,7 @@ class TestBotFilter(unittest.TestCase):
             return await make_plugin()._probe_bot(ev, "1")
 
         import asyncio
+
         self.assertTrue(asyncio.run(probe()))
         ev_false = FakeEvent(raw_message={"sender": {"is_robot": False}})
         self.assertFalse(asyncio.run(make_plugin()._probe_bot(ev_false, "1")))
@@ -296,7 +299,7 @@ class TestFloodCheck(unittest.TestCase):
 
     def test_at_prefix_stripped_from_content(self):
         # A6 修复：纯文本 @ 提及前缀不参与重复内容比较
-        ev = FakeEvent(group_id="g1", sender_id="u1")
+        ev = FakeEvent(group_id="g1", sender_id="u1")  # noqa: F841
         p = make_plugin(repeat_max_count=1)
         content = p._normalize_content("@bot 晚上好")
         self.assertEqual(content, "晚上好")
@@ -358,6 +361,23 @@ class TestLlmAskMode(unittest.TestCase):
         asyncio.run(p.on_llm_request(ev, req))
         self.assertTrue(req.system_prompt.startswith("既有提示词\n"))
 
+    def test_llm_request_prefers_extra_user_content_parts_preserving_cache(self):
+        p = self._plugin()
+        ev = FakeEvent(group_id="g1", sender_id="u1", sender_name="小明")
+        p._llm_ask_targets[p._user_key(ev, "u1")] = time.time() + 60
+        req = type(
+            "Req",
+            (),
+            {"system_prompt": "稳定系统提示词", "extra_user_content_parts": []},
+        )()
+        asyncio.run(p.on_llm_request(ev, req))
+        self.assertEqual(req.system_prompt, "稳定系统提示词")
+        self.assertEqual(len(req.extra_user_content_parts), 1)
+        part = req.extra_user_content_parts[0]
+        part_text = getattr(part, "text", None) or part.get("text", "")
+        self.assertIn("用户ID: u1", part_text)
+        self.assertIn("小明", part_text)
+
     def test_llm_response_silent_tag_clears_text(self):
         p = self._plugin()
         ev = FakeEvent(group_id="g1", sender_id="u1")
@@ -377,7 +397,9 @@ class TestLlmAskMode(unittest.TestCase):
         # <silent>...</silent> 包裹形式：命中即清空输出（插件本地决策不发送整条消息）
         p = self._plugin()
         ev = FakeEvent(group_id="g1", sender_id="u1")
-        resp = type("Resp", (), {"completion_text": "前半 <silent>不发送</silent> 后半"})()
+        resp = type(
+            "Resp", (), {"completion_text": "前半 <silent>不发送</silent> 后半"}
+        )()
         asyncio.run(p.on_llm_response(ev, resp))
         self.assertEqual(resp.completion_text, "")
 
@@ -442,14 +464,18 @@ class TestLlmAskMode(unittest.TestCase):
         p = make_plugin(ignore_admin=True, whitelist_ids="777")
         key = p._user_key(FakeEvent(group_id="g1", sender_id="u1"), "u1")
         p._flood_levels[key] = {
-            "count": 3, "first_ts": time.time(), "block_until": time.time() + 600,
+            "count": 3,
+            "first_ts": time.time(),
+            "block_until": time.time() + 600,
         }
         ev_admin = FakeEvent(group_id="g1", sender_id="u1", is_admin=True)
         asyncio.run(p.intercept(ev_admin))
         self.assertEqual(p.stats["flood_blocked"], 0)
         ev_white = FakeEvent(group_id="g1", sender_id="777", is_admin=False)
         p._flood_levels[p._user_key(ev_white, "777")] = {
-            "count": 3, "first_ts": time.time(), "block_until": time.time() + 600,
+            "count": 3,
+            "first_ts": time.time(),
+            "block_until": time.time() + 600,
         }
         asyncio.run(p.intercept(ev_white))
         self.assertEqual(p.stats["flood_blocked"], 0)
@@ -484,7 +510,9 @@ class TestLlmAskMode(unittest.TestCase):
             enable_flood_check=False,
             enable_repeat_check=False,
         )
-        ev = FakeEvent(group_id="g1", sender_id="111", sender_name="b", at_or_wake=False)
+        ev = FakeEvent(
+            group_id="g1", sender_id="111", sender_name="b", at_or_wake=False
+        )
         asyncio.run(p.intercept(ev))
         self.assertEqual(p.stats["bot_ignored"], 1)
 
@@ -494,7 +522,9 @@ class TestLlmAskMode(unittest.TestCase):
         key = p._user_key(FakeEvent(group_id="g1", sender_id="u1"), "u1")
         # 模拟冷却已到期（block_until 在过去），count 应减半保留至少 1
         p._flood_levels[key] = {
-            "count": 6, "first_ts": time.time(), "block_until": time.time() - 1,
+            "count": 6,
+            "first_ts": time.time(),
+            "block_until": time.time() - 1,
         }
         ev = FakeEvent(group_id="g1", sender_id="u1", message_str="aa")
         p._is_exempt = lambda e, s: False
@@ -556,7 +586,9 @@ class TestReport(unittest.TestCase):
 
         p.context = SimpleNamespace(send_message=fake_send)
         p._is_exempt = lambda e, s: False
-        ev = FakeEvent(group_id="g1", sender_id="u1", sender_name="小明", message_str="刷屏内容")
+        ev = FakeEvent(
+            group_id="g1", sender_id="u1", sender_name="小明", message_str="刷屏内容"
+        )
 
         async def run():
             for _ in range(4):
@@ -583,9 +615,13 @@ class TestReport(unittest.TestCase):
 
         p.context = SimpleNamespace(send_message=fake_send)
         p._is_exempt = lambda e, s: False
-        ev = FakeEvent(group_id="g1", sender_id="u1", sender_name="小明", message_str="aa")
+        ev = FakeEvent(
+            group_id="g1", sender_id="u1", sender_name="小明", message_str="aa"
+        )
         p._flood_levels[p._user_key(ev, "u1")] = {
-            "count": 9, "first_ts": time.time(), "block_until": time.time() + 600,
+            "count": 9,
+            "first_ts": time.time(),
+            "block_until": time.time() + 600,
         }
         # 清空节流记录，确保冷却分支上报
         p._report_log.clear()

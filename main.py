@@ -26,10 +26,10 @@ from datetime import datetime
 
 from astrbot.api import AstrBotConfig, logger
 from astrbot.api.all import MessageChain, Plain
-from astrbot.api.event import filter, AstrMessageEvent
+from astrbot.api.event import AstrMessageEvent, filter
 from astrbot.api.event.filter import EventMessageType, PermissionType
 from astrbot.api.provider import ProviderRequest
-from astrbot.api.star import Context, Star, StarTools, register
+from astrbot.api.star import Context, Star, StarTools
 
 # 协议端可能返回的机器人标记字段名（非 OneBot v11 标准，属于扩展字段）
 _BOT_FLAG_KEYS = ("is_robot", "is_bot", "robot", "is_qbot")
@@ -51,9 +51,9 @@ _ACTION_DESC = {
 }
 
 # ---- 配置默认值（与 _conf_schema.json 保持一致）----
-_DFT_FLOOD_WINDOW = 5          # flood_window_seconds
-_DFT_REPEAT_WINDOW = 10        # repeat_window_seconds
-_DFT_CACHE_TTL = 3600          # detect_cache_seconds
+_DFT_FLOOD_WINDOW = 5  # flood_window_seconds
+_DFT_REPEAT_WINDOW = 10  # repeat_window_seconds
+_DFT_CACHE_TTL = 3600  # detect_cache_seconds
 _DFT_FLOOD_ACTION = "silence"
 _DFT_BOT_FILTER_MODE = "trigger_only"
 PLUGIN_AUTHOR = "云晓"
@@ -62,10 +62,9 @@ try:
 except ImportError:
     from hub_bridge import HUB_PROTOCOL_VERSION, emit_hub_event
 
-PLUGIN_VERSION = "1.4.1"
+PLUGIN_VERSION = "1.4.2"
 
 
-@register("astrbot_plugin_anti_flood", PLUGIN_AUTHOR, "防刷屏与 Bot 消息过滤器", PLUGIN_VERSION)
 class AntiFloodPlugin(Star):
     HUB_PROTOCOL_VERSION = HUB_PROTOCOL_VERSION
     """防止自动刷屏，选择性忽略其他 bot 的消息。"""
@@ -94,8 +93,8 @@ class AntiFloodPlugin(Star):
             "repeat_blocked": 0,
             "llm_judged": 0,
             "llm_held": 0,
-            "users": {},   # {f"{gid}|{uid}": {"name": str, "count": int}}
-            "daily": {},   # {date: {"bot": n, "flood": n, "repeat": n}}
+            "users": {},  # {f"{gid}|{uid}": {"name": str, "count": int}}
+            "daily": {},  # {date: {"bot": n, "flood": n, "repeat": n}}
         }
         # ask_llm 模式下命中刷屏的用户: {user_id: 提醒过期时间戳}
         self._llm_ask_targets: dict[str, float] = {}
@@ -170,13 +169,21 @@ class AntiFloodPlugin(Star):
         return patterns
 
     def _cache_ttl(self) -> float:
-        return self._safe_float(self.config.get("detect_cache_seconds", _DFT_CACHE_TTL), _DFT_CACHE_TTL)
+        return self._safe_float(
+            self.config.get("detect_cache_seconds", _DFT_CACHE_TTL), _DFT_CACHE_TTL
+        )
 
     def _max_window(self) -> float:
         """所有检测时间窗口的最大值，用于清理过期记录"""
         return max(
-            self._safe_float(self.config.get("flood_window_seconds", _DFT_FLOOD_WINDOW), _DFT_FLOOD_WINDOW),
-            self._safe_float(self.config.get("repeat_window_seconds", _DFT_REPEAT_WINDOW), _DFT_REPEAT_WINDOW),
+            self._safe_float(
+                self.config.get("flood_window_seconds", _DFT_FLOOD_WINDOW),
+                _DFT_FLOOD_WINDOW,
+            ),
+            self._safe_float(
+                self.config.get("repeat_window_seconds", _DFT_REPEAT_WINDOW),
+                _DFT_REPEAT_WINDOW,
+            ),
         )
 
     def _parse_group_overrides(self) -> dict[str, dict]:
@@ -255,8 +262,9 @@ class AntiFloodPlugin(Star):
 
     # ==================== 拦截排行与趋势（v1.2.0） ====================
 
-    def _record_block(self, event: AstrMessageEvent, sender_id: str,
-                      sender_name: str, kind: str):
+    def _record_block(
+        self, event: AstrMessageEvent, sender_id: str, sender_name: str, kind: str
+    ):
         """记录一次拦截：总数由调用方维护，这里累计按群用户排行与每日趋势。
 
         kind ∈ {"bot", "flood", "repeat"}；失败不影响拦截主流程。
@@ -282,13 +290,26 @@ class AntiFloodPlugin(Star):
             day = daily.setdefault(date, {"bot": 0, "flood": 0, "repeat": 0})
             day[kind] = int(day.get(kind, 0)) + 1
             # 保留最近 7 天趋势
-            cutoff = (
-                datetime.fromtimestamp(time.time() - 7 * 86400).strftime("%Y-%m-%d")
+            cutoff = datetime.fromtimestamp(time.time() - 7 * 86400).strftime(
+                "%Y-%m-%d"
             )
             for d in [k for k in daily if k < cutoff]:
                 del daily[d]
-            ev_name = "antiflood.bot_detected" if kind == "bot" else "antiflood.flood_blocked"
-            emit_hub_event("astrbot_plugin_anti_flood", ev_name, {"group_id": gid, "bot_id": sender_id if kind == "bot" else "", "user_id": sender_id, "nickname": sender_name, "kind": kind}, self.context)
+            ev_name = (
+                "antiflood.bot_detected" if kind == "bot" else "antiflood.flood_blocked"
+            )
+            emit_hub_event(
+                "astrbot_plugin_anti_flood",
+                ev_name,
+                {
+                    "group_id": gid,
+                    "bot_id": sender_id if kind == "bot" else "",
+                    "user_id": sender_id,
+                    "nickname": sender_name,
+                    "kind": kind,
+                },
+                self.context,
+            )
         except Exception as e:  # noqa: BLE001
             logger.warning(f"拦截统计记录异常: {e}")
 
@@ -307,7 +328,7 @@ class AntiFloodPlugin(Star):
                 count = int(v.get("count", 0))
             except (TypeError, ValueError):
                 continue
-            rows.append((count, str(v.get("name") or k[len(prefix):])))
+            rows.append((count, str(v.get("name") or k[len(prefix) :])))
         lines = []
         if rows:
             rows.sort(key=lambda r: -r[0])
@@ -327,7 +348,7 @@ class AntiFloodPlugin(Star):
         max_total = 0
         days_data = []
         for offset in range(6, -1, -1):
-            d = (today.timestamp() - offset * 86400)
+            d = today.timestamp() - offset * 86400
             key = datetime.fromtimestamp(d).strftime("%Y-%m-%d")
             day = daily.get(key) or {}
             total = sum(int(day.get(x, 0)) for x in ("bot", "flood", "repeat"))
@@ -346,10 +367,14 @@ class AntiFloodPlugin(Star):
 
     def _stats_path(self) -> str:
         try:
-            base = os.path.abspath(str(StarTools.get_data_dir("astrbot_plugin_anti_flood")))
+            base = os.path.abspath(
+                str(StarTools.get_data_dir("astrbot_plugin_anti_flood"))
+            )
         except Exception:
             base = os.path.join(
-                os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                os.path.dirname(
+                    os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+                ),
                 "plugin_data",
                 "astrbot_plugin_anti_flood",
             )
@@ -363,21 +388,24 @@ class AntiFloodPlugin(Star):
                 with open(path, "r", encoding="utf-8") as f:
                     data = json.load(f)
                 if isinstance(data, dict):
-                    for k in ("bot_ignored", "flood_blocked", "repeat_blocked",
-                              "llm_judged", "llm_held"):
+                    for k in (
+                        "bot_ignored",
+                        "flood_blocked",
+                        "repeat_blocked",
+                        "llm_judged",
+                        "llm_held",
+                    ):
                         if isinstance(data.get(k), int):
                             self.stats[k] = data[k]
                     users = data.get("users")
                     if isinstance(users, dict):
                         self.stats["users"] = {
-                            str(k): v for k, v in users.items()
-                            if isinstance(v, dict)
+                            str(k): v for k, v in users.items() if isinstance(v, dict)
                         }
                     daily = data.get("daily")
                     if isinstance(daily, dict):
                         self.stats["daily"] = {
-                            str(k): v for k, v in daily.items()
-                            if isinstance(v, dict)
+                            str(k): v for k, v in daily.items() if isinstance(v, dict)
                         }
         except Exception as e:
             logger.error(f"加载拦截统计失败: {e}")
@@ -405,9 +433,7 @@ class AntiFloodPlugin(Star):
         if user_id in self.marked_bots:
             return True
         for pattern in self._name_patterns():
-            if pattern.search(user_id) or (
-                sender_name and pattern.search(sender_name)
-            ):
+            if pattern.search(user_id) or (sender_name and pattern.search(sender_name)):
                 return True
         return False
 
@@ -563,9 +589,7 @@ class AntiFloodPlugin(Star):
             )
             limit = self._safe_int(self.config.get("repeat_max_count", 3), 3)
             if window > 0 and limit > 0 and content:
-                dq = self._repeat_history[self._user_key(event, sender_id)][
-                    content
-                ]
+                dq = self._repeat_history[self._user_key(event, sender_id)][content]
                 while dq and now - dq[0] > window:
                     dq.popleft()
                 self._push_sorted(dq, now)
@@ -619,11 +643,10 @@ class AntiFloodPlugin(Star):
                     del self._llm_ask_targets[uid]
             for uid in list(self._flood_levels.keys()):
                 rec = self._flood_levels[uid]
-                if (
-                    rec["block_until"] <= now
-                    and now - rec["first_ts"] > self._safe_float(
-                        self.config.get("gradient_interval_seconds", 300), 300
-                    )
+                if rec["block_until"] <= now and now - rec[
+                    "first_ts"
+                ] > self._safe_float(
+                    self.config.get("gradient_interval_seconds", 300), 300
                 ):
                     del self._flood_levels[uid]
             for uid in list(self._report_log.keys()):
@@ -646,9 +669,9 @@ class AntiFloodPlugin(Star):
         if not self._report_admins():
             return False
         last = self._report_log.get(user_key, 0)
-        throttle = self._safe_float(
-            self.config.get("report_throttle_minutes", 5), 5
-        ) * 60
+        throttle = (
+            self._safe_float(self.config.get("report_throttle_minutes", 5), 5) * 60
+        )
         if now - last < throttle:
             return False
         return True
@@ -704,9 +727,7 @@ class AntiFloodPlugin(Star):
             return
         sender_id = str(event.get_sender_id())
         now = time.time()
-        expire = self._llm_ask_targets.get(
-            self._user_key(event, sender_id), 0
-        )
+        expire = self._llm_ask_targets.get(self._user_key(event, sender_id), 0)
         if expire <= now:
             return
         prompt = str(self.config.get("flood_llm_prompt", "") or "")
@@ -721,6 +742,19 @@ class AntiFloodPlugin(Star):
             )
             .strip()
         )
+        # 优先写入 extra_user_content_parts 并标记为临时内容，避免动态用户字段破坏系统提示词缓存
+        extra_parts = getattr(req, "extra_user_content_parts", None)
+        if isinstance(extra_parts, list):
+            try:
+                from astrbot.core.agent.message import TextPart
+
+                part = TextPart(text=text)
+                if hasattr(part, "mark_as_temp"):
+                    part = part.mark_as_temp()
+                extra_parts.append(part)
+            except Exception:
+                extra_parts.append({"type": "text", "text": text})
+            return
         if req.system_prompt:
             req.system_prompt += "\n" + text
         else:
@@ -753,7 +787,7 @@ class AntiFloodPlugin(Star):
             self.stats["llm_held"] += 1
             reason = "未说明"
             attr_match = re.search(
-                rf'<\s*{re.escape(tag)}(?:\s+([^>]*?))?\s*/?>',
+                rf"<\s*{re.escape(tag)}(?:\s+([^>]*?))?\s*/?>",
                 text,
                 re.DOTALL | re.IGNORECASE,
             )
@@ -790,7 +824,10 @@ class AntiFloodPlugin(Star):
             if self_id and sender_id == self_id:
                 return
             # 仅群聊模式
-            if self._safe_bool(self.config.get("only_group"), False) and not event.get_group_id():
+            if (
+                self._safe_bool(self.config.get("only_group"), False)
+                and not event.get_group_id()
+            ):
                 return
 
             sender_name = event.get_sender_name() or sender_id
@@ -821,12 +858,8 @@ class AntiFloodPlugin(Star):
                     return
 
             # === 1. 总开关与豁免检查（豁免优先于冷却拦截，管理员不受冷却影响） ===
-            flood_on = self._safe_bool(
-                self.config.get("enable_flood_check"), True
-            )
-            repeat_on = self._safe_bool(
-                self.config.get("enable_repeat_check"), True
-            )
+            flood_on = self._safe_bool(self.config.get("enable_flood_check"), True)
+            repeat_on = self._safe_bool(self.config.get("enable_repeat_check"), True)
             if not flood_on and not repeat_on:
                 return
             # 静默时段：时段内暂停刷屏/重复拦截，全部放行（bot 过滤仍生效）
@@ -835,9 +868,9 @@ class AntiFloodPlugin(Star):
             if self._is_exempt(event, sender_id):
                 return
             # 被 @ 或带唤醒前缀的主动交互消息不参与刷屏检测
-            if self._safe_bool(
-                self.config.get("skip_flood_when_at"), True
-            ) and getattr(event, "is_at_or_wake_command", False):
+            if self._safe_bool(self.config.get("skip_flood_when_at"), True) and getattr(
+                event, "is_at_or_wake_command", False
+            ):
                 return
 
             # === 2. 梯度硬拦截冷却期检查 ===
@@ -857,8 +890,12 @@ class AntiFloodPlugin(Star):
                             f"剩余 {int((rec['block_until'] - now0) / 60)} 分钟"
                         )
                     await self._send_report(
-                        event, sender_id, sender_name, group_id_str,
-                        event.message_str, "冷却期内刷屏（梯度硬拦截）",
+                        event,
+                        sender_id,
+                        sender_name,
+                        group_id_str,
+                        event.message_str,
+                        "冷却期内刷屏（梯度硬拦截）",
                         f"冷却中，剩余约 {int((rec['block_until'] - now0) / 60)} 分钟",
                     )
                     event.stop_event()
@@ -867,9 +904,7 @@ class AntiFloodPlugin(Star):
             # === 3. 防刷屏检测 ===
             now = time.time()
             content = self._normalize_content(event.message_str)
-            flood_hit, repeat_hit = self._check_flood(
-                event, sender_id, content, now
-            )
+            flood_hit, repeat_hit = self._check_flood(event, sender_id, content, now)
             if flood_hit or repeat_hit:
                 reason = "条数超限" if flood_hit else "重复内容"
                 action = self._effective_action(group_id_str)
@@ -882,18 +917,20 @@ class AntiFloodPlugin(Star):
                     elif now - rec["first_ts"] > self._safe_float(
                         self.config.get("gradient_interval_seconds", 300), 300
                     ):
-                        rec.update(
-                            {"count": 0, "first_ts": now, "block_until": 0}
-                        )
+                        rec.update({"count": 0, "first_ts": now, "block_until": 0})
                     rec["count"] += 1
                     hard_threshold = self._safe_int(
                         self.config.get("gradient_hard_threshold", 3), 3
                     )
                     if rec["count"] >= hard_threshold:
                         # 硬拦截 + 冷却期
-                        rec["block_until"] = now + self._safe_float(
-                            self.config.get("gradient_block_minutes", 10), 10
-                        ) * 60
+                        rec["block_until"] = (
+                            now
+                            + self._safe_float(
+                                self.config.get("gradient_block_minutes", 10), 10
+                            )
+                            * 60
+                        )
                         self.stats["flood_blocked"] += 1
                         self._record_block(event, sender_id, sender_name, "flood")
                         if self._safe_bool(self.config.get("log_ignored"), True):
@@ -902,7 +939,11 @@ class AntiFloodPlugin(Star):
                                 f"{sender_name}({sender_id}) 内容={content[:50]}"
                             )
                         await self._send_report(
-                            event, sender_id, sender_name, group_id_str, content,
+                            event,
+                            sender_id,
+                            sender_name,
+                            group_id_str,
+                            content,
                             f"反复刷屏（{rec['count']} 次）",
                             "已硬拦截，进入冷却期（"
                             f"{self._safe_float(self.config.get('gradient_block_minutes', 10), 10)} 分钟）",
@@ -1003,8 +1044,7 @@ class AntiFloodPlugin(Star):
             f"- 冷却中用户: "
             f"{', '.join(sorted(key.split(':user:', 1)[1] for key, r in self._flood_levels.items() if r.get('block_until', 0) > time.time())) or '无'}",
             f"- 手动 bot 名单: {', '.join(sorted(self._bot_id_set())) or '无'}",
-            f"- 手动标记 bot: "
-            f"{', '.join(sorted(self.marked_bots.keys())) or '无'}",
+            f"- 手动标记 bot: {', '.join(sorted(self.marked_bots.keys())) or '无'}",
             f"- 昵称正则: "
             f"{str(self.config.get('bot_name_patterns', '') or '').strip() or '无'}",
             "",
@@ -1032,7 +1072,12 @@ class AntiFloodPlugin(Star):
             return
         self.marked_bots[user_id] = {"name": "", "ts": time.time()}
         self._save_marked()
-        emit_hub_event("astrbot_plugin_anti_flood", "antiflood.bot_detected", {"bot_id": user_id, "source": "manual_mark"}, self.context)
+        emit_hub_event(
+            "astrbot_plugin_anti_flood",
+            "antiflood.bot_detected",
+            {"bot_id": user_id, "source": "manual_mark"},
+            self.context,
+        )
         yield event.plain_result(f"已将 {user_id} 标记为 bot，其消息将被静默忽略。")
 
     @filter.permission_type(PermissionType.ADMIN)
@@ -1071,20 +1116,14 @@ class AntiFloodPlugin(Star):
         if minutes.strip().isdigit():
             duration = max(1, int(minutes))
         else:
-            duration = self._safe_int(
-                self.config.get("gradient_block_minutes", 10), 10
-            )
+            duration = self._safe_int(self.config.get("gradient_block_minutes", 10), 10)
         user_key = self._user_key(event, user_id)
         self._flood_levels[user_key] = {
-            "count": self._safe_int(
-                self.config.get("gradient_hard_threshold", 3), 3
-            ),
+            "count": self._safe_int(self.config.get("gradient_hard_threshold", 3), 3),
             "first_ts": time.time(),
             "block_until": time.time() + duration * 60,
         }
-        logger.info(
-            f"管理员手动将 {user_id} 拉入刷屏冷却 {duration} 分钟。"
-        )
+        logger.info(f"管理员手动将 {user_id} 拉入刷屏冷却 {duration} 分钟。")
         yield event.plain_result(f"已将 {user_id} 拉入刷屏冷却 {duration} 分钟。")
 
     @filter.permission_type(PermissionType.ADMIN)
@@ -1104,7 +1143,9 @@ class AntiFloodPlugin(Star):
             if key.endswith(f":user:{user_id}"):
                 del self._llm_ask_targets[key]
         yield event.plain_result(
-            f"已解除 {user_id} 的刷屏冷却。" if removed else f"{user_id} 不在冷却名单中。"
+            f"已解除 {user_id} 的刷屏冷却。"
+            if removed
+            else f"{user_id} 不在冷却名单中。"
         )
 
     @filter.permission_type(PermissionType.ADMIN)
@@ -1144,10 +1185,14 @@ class AntiFloodPlugin(Star):
 
     def _marked_path(self) -> str:
         try:
-            base = os.path.abspath(str(StarTools.get_data_dir("astrbot_plugin_anti_flood")))
+            base = os.path.abspath(
+                str(StarTools.get_data_dir("astrbot_plugin_anti_flood"))
+            )
         except Exception:
             base = os.path.join(
-                os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                os.path.dirname(
+                    os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+                ),
                 "plugin_data",
                 "astrbot_plugin_anti_flood",
             )
@@ -1199,7 +1244,10 @@ class AntiFloodPlugin(Star):
         p = params or {}
         if action == "get_bot_ids":
             ids = sorted(self._bot_id_set() | set(self.marked_bots.keys()))
-            return {"ok": True, "data": {"bot_ids": ids, "marked": sorted(self.marked_bots.keys())}}
+            return {
+                "ok": True,
+                "data": {"bot_ids": ids, "marked": sorted(self.marked_bots.keys())},
+            }
         if action == "mark_bot":
             bid = str(p.get("bot_id") or p.get("user_id") or "").strip()
             if not bid:
@@ -1207,8 +1255,16 @@ class AntiFloodPlugin(Star):
             self.marked_bots[bid] = {"name": str(p.get("name", "")), "ts": time.time()}
             self._save_marked()
             if not p.get("_hub_origin"):
-                emit_hub_event("astrbot_plugin_anti_flood", "antiflood.bot_detected", {"bot_id": bid, "source": "hub_action"}, self.context)
-            return {"ok": True, "data": {"bot_id": bid, "marked_count": len(self.marked_bots)}}
+                emit_hub_event(
+                    "astrbot_plugin_anti_flood",
+                    "antiflood.bot_detected",
+                    {"bot_id": bid, "source": "hub_action"},
+                    self.context,
+                )
+            return {
+                "ok": True,
+                "data": {"bot_id": bid, "marked_count": len(self.marked_bots)},
+            }
         if action == "unmark_bot":
             bid = str(p.get("bot_id") or p.get("user_id") or "").strip()
             removed = bid in self.marked_bots
