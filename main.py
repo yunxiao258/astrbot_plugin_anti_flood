@@ -29,8 +29,7 @@ from astrbot.api.all import MessageChain, Plain
 from astrbot.api.event import filter, AstrMessageEvent
 from astrbot.api.event.filter import EventMessageType, PermissionType
 from astrbot.api.provider import ProviderRequest
-from astrbot.api.star import Context, Star, register
-from astrbot.core.utils.astrbot_path import get_astrbot_data_path
+from astrbot.api.star import Context, Star, StarTools, register
 
 # 协议端可能返回的机器人标记字段名（非 OneBot v11 标准，属于扩展字段）
 _BOT_FLAG_KEYS = ("is_robot", "is_bot", "robot", "is_qbot")
@@ -63,7 +62,7 @@ try:
 except ImportError:
     from hub_bridge import HUB_PROTOCOL_VERSION, emit_hub_event
 
-PLUGIN_VERSION = "1.3.1"
+PLUGIN_VERSION = "1.4.0"
 
 
 @register("astrbot_plugin_anti_flood", PLUGIN_AUTHOR, "防刷屏与 Bot 消息过滤器", PLUGIN_VERSION)
@@ -346,9 +345,14 @@ class AntiFloodPlugin(Star):
         return "\n".join(lines)
 
     def _stats_path(self) -> str:
-        base = os.path.join(
-            get_astrbot_data_path(), "plugin_data", "astrbot_plugin_anti_flood"
-        )
+        try:
+            base = os.path.abspath(str(StarTools.get_data_dir("astrbot_plugin_anti_flood")))
+        except Exception:
+            base = os.path.join(
+                os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                "plugin_data",
+                "astrbot_plugin_anti_flood",
+            )
         return os.path.join(base, "stats.json")
 
     def _load_stats(self):
@@ -1139,9 +1143,14 @@ class AntiFloodPlugin(Star):
     # ==================== 学习名单持久化 ====================
 
     def _marked_path(self) -> str:
-        base = os.path.join(
-            get_astrbot_data_path(), "plugin_data", "astrbot_plugin_anti_flood"
-        )
+        try:
+            base = os.path.abspath(str(StarTools.get_data_dir("astrbot_plugin_anti_flood")))
+        except Exception:
+            base = os.path.join(
+                os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                "plugin_data",
+                "astrbot_plugin_anti_flood",
+            )
         return os.path.join(base, "marked_bots.json")
 
     def _load_marked(self):
