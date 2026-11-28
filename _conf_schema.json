@@ -149,7 +149,7 @@
     "persist_stats": {
         "description": "持久化拦截统计",
         "type": "bool",
-        "hint": "开启后拦截统计写入 plugin_data，重启不丢失，/af status 显示累计值。",
+        "hint": "开启后拦截统计写入 data/plugin_data/astrbot_plugin_anti_flood/，重启不丢失，/af status 显示累计值。",
         "default": true
     },
     "flood_llm_prompt": {

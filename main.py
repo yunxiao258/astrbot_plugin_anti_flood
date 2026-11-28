@@ -62,7 +62,7 @@ try:
 except ImportError:
     from hub_bridge import HUB_PROTOCOL_VERSION, emit_hub_event
 
-PLUGIN_VERSION = "1.4.0"
+PLUGIN_VERSION = "1.4.1"
 
 
 @register("astrbot_plugin_anti_flood", PLUGIN_AUTHOR, "防刷屏与 Bot 消息过滤器", PLUGIN_VERSION)
